@@ -1,0 +1,6 @@
+rules:
+  - id: no-hardcoded-secrets
+    patterns:
+      - pattern: 'password = "...*"'
+    message: "Hard-coded secrets are not allowed."
+    severity: ERROR
