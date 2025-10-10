@@ -1,0 +1,109 @@
+{
+  "linter": "tflint",
+  "additional_tools": ["checkov", "tfsec", "terrascan"],
+  "tflint_config": {
+    "enabled_rules": [
+      "terraform_unused_declarations",
+      "terraform_comment_syntax",
+      "terraform_documented_outputs",
+      "terraform_documented_variables",
+      "terraform_typed_variables",
+      "terraform_module_pinned_source",
+      "terraform_naming_convention",
+      "terraform_standard_module_structure"
+    ],
+    "disabled_rules": [],
+    "varfile": [],
+    "variables": [],
+    "call_module_type": "all"
+  },
+  "security_rules": {
+    "aws_security": {
+      "enabled": true,
+      "rules": [
+        "aws_security_group_rule_description",
+        "aws_instance_default_security_group",
+        "aws_security_group_unrestricted_ingress",
+        "aws_s3_bucket_public_access_block",
+        "aws_s3_bucket_ssl_requests_only",
+        "aws_cloudtrail_encryption",
+        "aws_db_instance_backup_enabled",
+        "aws_rds_encrypt_instance_storage_encrypted"
+      ]
+    },
+    "azure_security": {
+      "enabled": true,
+      "rules": [
+        "azure_instance_password_authentication",
+        "azure_network_security_group_rule_description",
+        "azure_storage_account_public_access",
+        "azure_keyvault_purge_protection_enabled"
+      ]
+    },
+    "gcp_security": {
+      "enabled": true,
+      "rules": [
+        "google_compute_ssl_policy_no_weak_cipher",
+        "google_container_cluster_enable_network_policy",
+        "google_sql_database_instance_backup_enabled"
+      ]
+    }
+  },
+  "compliance_rules": {
+    "tagging": {
+      "enabled": true,
+      "required_tags": [
+        "Environment",
+        "Project",
+        "Owner",
+        "CostCenter"
+      ],
+      "tag_format": {
+        "Environment": "^(dev|test|staging|prod)$",
+        "Project": "^[a-zA-Z0-9-_]+$"
+      }
+    },
+    "naming_conventions": {
+      "enabled": true,
+      "resource_naming": {
+        "aws_instance": "^[a-z0-9-]+$",
+        "aws_s3_bucket": "^[a-z0-9.-]+$",
+        "aws_security_group": "^[a-z0-9-]+$"
+      }
+    },
+    "encryption": {
+      "enabled": true,
+      "require_encryption_at_rest": true,
+      "require_encryption_in_transit": true,
+      "allowed_kms_keys": []
+    }
+  },
+  "resource_limits": {
+    "max_instance_types": ["t3.micro", "t3.small", "t3.medium"],
+    "allowed_regions": ["us-east-1", "us-west-2", "eu-west-1"],
+    "resource_quotas": {
+      "aws_instance": 10,
+      "aws_security_group": 20,
+      "aws_s3_bucket": 5
+    }
+  },
+  "cost_optimization": {
+    "enabled": true,
+    "rules": [
+      "check_unused_security_groups",
+      "check_unattached_volumes",
+      "check_oversized_instances",
+      "check_unused_load_balancers"
+    ]
+  },
+  "network_security": {
+    "enabled": true,
+    "rules": [
+      "no_public_ingress_ssh",
+      "no_public_ingress_rdp", 
+      "no_wildcard_security_groups",
+      "vpc_flow_logs_enabled",
+      "nacl_no_unrestricted_access"
+    ]
+  }
+}

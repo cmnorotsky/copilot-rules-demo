@@ -1,0 +1,176 @@
+{
+  "linter": "pylint",
+  "additional_tools": ["bandit", "safety", "mypy"],
+  "pylint_config": {
+    "load-plugins": [
+      "pylint.extensions.docparams",
+      "pylint.extensions.security"
+    ],
+    "disable": [
+      "C0114",
+      "C0115",
+      "C0116"
+    ],
+    "enable": [
+      "W0105",
+      "W0106",
+      "W1201",
+      "W1202"
+    ],
+    "max-line-length": 100,
+    "max-module-lines": 1000,
+    "max-attributes": 10,
+    "max-args": 8,
+    "max-locals": 15,
+    "max-returns": 6,
+    "max-branches": 12,
+    "max-statements": 50
+  },
+  "bandit_config": {
+    "skips": [],
+    "tests": [
+      "B101",
+      "B102",
+      "B103",
+      "B104",
+      "B105",
+      "B106",
+      "B107",
+      "B108",
+      "B110",
+      "B112",
+      "B201",
+      "B301",
+      "B302",
+      "B303",
+      "B304",
+      "B305",
+      "B306",
+      "B307",
+      "B308",
+      "B309",
+      "B310",
+      "B311",
+      "B312",
+      "B313",
+      "B314",
+      "B315",
+      "B316",
+      "B317",
+      "B318",
+      "B319",
+      "B320",
+      "B321",
+      "B322",
+      "B323",
+      "B324",
+      "B325",
+      "B401",
+      "B402",
+      "B403",
+      "B404",
+      "B405",
+      "B406",
+      "B407",
+      "B408",
+      "B409",
+      "B410",
+      "B411",
+      "B412",
+      "B413",
+      "B501",
+      "B502",
+      "B503",
+      "B504",
+      "B505",
+      "B506",
+      "B507",
+      "B601",
+      "B602",
+      "B603",
+      "B604",
+      "B605",
+      "B606",
+      "B607",
+      "B608",
+      "B609",
+      "B610",
+      "B611",
+      "B701",
+      "B702",
+      "B703"
+    ],
+    "severity": "medium"
+  },
+  "mypy_config": {
+    "python_version": "3.8",
+    "warn_return_any": true,
+    "warn_unused_configs": true,
+    "disallow_untyped_defs": true,
+    "disallow_incomplete_defs": true,
+    "check_untyped_defs": true,
+    "disallow_untyped_decorators": true,
+    "no_implicit_optional": true,
+    "warn_redundant_casts": true,
+    "warn_unused_ignores": true,
+    "warn_no_return": true,
+    "warn_unreachable": true,
+    "strict_equality": true
+  },
+  "security_rules": {
+    "hardcoded_secrets": {
+      "enabled": true,
+      "patterns": [
+        "password\\s*=\\s*['\"][^'\"]*['\"]",
+        "api[_-]?key\\s*=\\s*['\"][^'\"]*['\"]",
+        "secret\\s*=\\s*['\"][^'\"]*['\"]",
+        "token\\s*=\\s*['\"][^'\"]*['\"]"
+      ]
+    },
+    "sql_injection": {
+      "enabled": true,
+      "dangerous_functions": [
+        "cursor.execute.*%",
+        "cursor.execute.*format",
+        "cursor.execute.*f\"",
+        "cursor.execute.*+"
+      ]
+    },
+    "command_injection": {
+      "enabled": true,
+      "dangerous_functions": [
+        "os.system",
+        "subprocess.call.*shell=True",
+        "subprocess.run.*shell=True",
+        "eval",
+        "exec"
+      ]
+    },
+    "weak_cryptography": {
+      "enabled": true,
+      "weak_algorithms": ["md5", "sha1", "des"],
+      "insecure_random": ["random.random", "random.randint"]
+    },
+    "file_operations": {
+      "enabled": true,
+      "check_path_traversal": true,
+      "require_context_managers": true
+    }
+  },
+  "code_quality_rules": {
+    "complexity_threshold": 10,
+    "duplicate_code_threshold": 0.1,
+    "test_coverage_minimum": 80,
+    "documentation_required": true,
+    "type_hints_required": true
+  },
+  "import_rules": {
+    "allowed_imports": [],
+    "forbidden_imports": [
+      "pickle",
+      "cPickle",
+      "dill"
+    ],
+    "require_explicit_imports": true
+  }
+}

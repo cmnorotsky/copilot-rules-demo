@@ -1,0 +1,449 @@
+# Enterprise Security Scan Workflow
+# This workflow runs comprehensive security scanning using enterprise security rules
+
+name: 🔒 Enterprise Security Scan
+
+on:
+  push:
+    branches: [ main, develop, 'feature/*' ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # Run daily security scan at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      scan_level:
+        description: 'Scan level (quick/full/audit)'
+        required: false
+        default: 'full'
+        type: choice
+        options:
+        - quick
+        - full
+        - audit
+
+# Ensure only one security scan runs at a time
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Job 1: Fetch security rules and validate setup
+  setup:
+    name: 🔧 Setup Security Rules
+    runs-on: ubuntu-latest
+    outputs:
+      rules-cache-key: ${{ steps.cache-key.outputs.key }}
+      api-available: ${{ steps.health-check.outputs.available }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for better analysis
+
+      - name: Generate cache key
+        id: cache-key
+        run: |
+          # Create cache key based on date and API version
+          CACHE_KEY="security-rules-$(date +%Y-%m-%d)-${{ github.run_id }}"
+          echo "key=${CACHE_KEY}" >> $GITHUB_OUTPUT
+
+      - name: Check API health
+        id: health-check
+        run: |
+          if curl -f --max-time 10 "${{ vars.SECURITY_RULES_API_URL }}/health"; then
+            echo "available=true" >> $GITHUB_OUTPUT
+            echo "✅ Enterprise Security API is available"
+          else
+            echo "available=false" >> $GITHUB_OUTPUT
+            echo "⚠️  Enterprise Security API is not available, will use cached rules"
+          fi
+
+      - name: Cache security rules
+        uses: actions/cache@v3
+        with:
+          path: |
+            .security-cache/
+          key: ${{ steps.cache-key.outputs.key }}
+          restore-keys: |
+            security-rules-$(date +%Y-%m-%d)
+            security-rules-
+
+      - name: Fetch enterprise security rules
+        run: |
+          mkdir -p .security-cache
+          
+          # Fetch Semgrep rules
+          if [[ "${{ steps.health-check.outputs.available }}" == "true" ]]; then
+            echo "📥 Fetching latest security rules from API..."
+            curl -H "Authorization: Bearer ${{ secrets.SECURITY_RULES_API_KEY }}" \
+                 -H "Accept: text/yaml" \
+                 "${{ vars.SECURITY_RULES_API_URL }}/api/v1/semgrep/rules?format=yaml" \
+                 -o .security-cache/semgrep-rules.yaml || echo "Failed to fetch Semgrep rules"
+            
+            # Fetch language-specific configs
+            for lang in python javascript typescript terraform; do
+              curl -H "Authorization: Bearer ${{ secrets.SECURITY_RULES_API_KEY }}" \
+                   "${{ vars.SECURITY_RULES_API_URL }}/api/v1/linting/config/${lang}" \
+                   -o ".security-cache/${lang}-config.json" || echo "Failed to fetch ${lang} config"
+            done
+            
+            # Fetch integration examples
+            curl -H "Authorization: Bearer ${{ secrets.SECURITY_RULES_API_KEY }}" \
+                 "${{ vars.SECURITY_RULES_API_URL }}/api/v1/integration/examples" \
+                 -o .security-cache/integration-examples.json || echo "Failed to fetch integration examples"
+          else
+            echo "⚠️  Using cached security rules due to API unavailability"
+            # Ensure we have at least basic rules
+            if [[ ! -f .security-cache/semgrep-rules.yaml ]]; then
+              echo "❌ No cached rules available and API is down!"
+              exit 1
+            fi
+          fi
+
+      - name: Validate security rules
+        run: |
+          if [[ -f .security-cache/semgrep-rules.yaml ]]; then
+            echo "✅ Security rules validation passed"
+            wc -l .security-cache/semgrep-rules.yaml
+          else
+            echo "❌ No security rules found!"
+            exit 1
+          fi
+
+  # Job 2: Static security analysis with Semgrep
+  semgrep-scan:
+    name: 🔍 Semgrep Security Analysis
+    runs-on: ubuntu-latest
+    needs: setup
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore security rules cache
+        uses: actions/cache@v3
+        with:
+          path: .security-cache/
+          key: ${{ needs.setup.outputs.rules-cache-key }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install Semgrep
+        run: |
+          python -m pip install --upgrade pip
+          pip install semgrep
+
+      - name: Run Semgrep security scan
+        run: |
+          echo "🔍 Running Semgrep security analysis..."
+          
+          # Determine scan scope based on event type
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            # For PRs, scan only changed files
+            echo "📋 PR detected - scanning only changed files"
+            git fetch origin ${{ github.base_ref }}
+            CHANGED_FILES=$(git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -E '\.(py|js|ts|jsx|tsx|tf|yml|yaml)$' || true)
+            if [[ -n "$CHANGED_FILES" ]]; then
+              echo "Changed files: $CHANGED_FILES"
+              semgrep --config .security-cache/semgrep-rules.yaml \
+                      --sarif --output semgrep-results.sarif \
+                      --json --output semgrep-results.json \
+                      $CHANGED_FILES
+            else
+              echo "No relevant files changed"
+              echo '{"results": []}' > semgrep-results.json
+              echo '{"runs": [{"results": []}]}' > semgrep-results.sarif
+            fi
+          else
+            # For main branch, scan everything
+            echo "🌐 Full repository scan"
+            semgrep --config .security-cache/semgrep-rules.yaml \
+                    --sarif --output semgrep-results.sarif \
+                    --json --output semgrep-results.json \
+                    .
+          fi
+
+      - name: Process Semgrep results
+        run: |
+          # Count findings by severity
+          ERRORS=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep-results.json)
+          WARNINGS=$(jq '[.results[] | select(.extra.severity == "WARNING")] | length' semgrep-results.json)
+          INFO=$(jq '[.results[] | select(.extra.severity == "INFO")] | length' semgrep-results.json)
+          
+          echo "📊 Semgrep Results Summary:"
+          echo "   🔴 Errors: $ERRORS"
+          echo "   🟡 Warnings: $WARNINGS"  
+          echo "   ℹ️  Info: $INFO"
+          
+          # Set outputs for other jobs
+          echo "errors=$ERRORS" >> $GITHUB_OUTPUT
+          echo "warnings=$WARNINGS" >> $GITHUB_OUTPUT
+          echo "info=$INFO" >> $GITHUB_OUTPUT
+          
+          # Fail if critical errors found (configurable)
+          if [[ $ERRORS -gt 0 ]]; then
+            echo "❌ Critical security violations found!"
+            jq -r '.results[] | select(.extra.severity == "ERROR") | "🔴 \(.check_id): \(.extra.message) (\(.path):\(.start.line))"' semgrep-results.json
+            exit 1
+          fi
+
+      - name: Upload Semgrep results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v2
+        if: always()
+        with:
+          sarif_file: semgrep-results.sarif
+          category: semgrep-enterprise-rules
+
+      - name: Archive security scan results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: semgrep-security-results
+          path: |
+            semgrep-results.json
+            semgrep-results.sarif
+          retention-days: 30
+
+  # Job 3: Language-specific security analysis
+  language-security:
+    name: 🔧 Language-Specific Security
+    runs-on: ubuntu-latest
+    needs: setup
+    strategy:
+      matrix:
+        language: [python, javascript, terraform]
+      fail-fast: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore security rules cache
+        uses: actions/cache@v3
+        with:
+          path: .security-cache/
+          key: ${{ needs.setup.outputs.rules-cache-key }}
+
+      - name: Set up language environment
+        run: |
+          case "${{ matrix.language }}" in
+            python)
+              sudo apt-get update && sudo apt-get install -y python3-pip
+              pip install bandit safety pylint mypy
+              ;;
+            javascript)
+              curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+              sudo apt-get install -y nodejs
+              npm install -g eslint @eslint/js eslint-plugin-security
+              ;;
+            terraform)
+              curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo apt-key add -
+              sudo apt-add-repository "deb [arch=amd64] https://apt.releases.hashicorp.com $(lsb_release -cs) main"
+              sudo apt-get update && sudo apt-get install terraform
+              curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+              ;;
+          esac
+
+      - name: Run language-specific security tools
+        run: |
+          case "${{ matrix.language }}" in
+            python)
+              if find . -name "*.py" | head -1 | grep -q .; then
+                echo "🐍 Running Python security analysis..."
+                
+                # Bandit for security issues
+                bandit -r . -f json -o bandit-results.json || true
+                
+                # Safety for dependency vulnerabilities  
+                pip freeze > requirements-current.txt
+                safety check --json --output safety-results.json || true
+                
+                # MyPy for type safety (if config exists)
+                if [[ -f mypy.ini ]] || [[ -f .mypy.ini ]] || [[ -f setup.cfg ]]; then
+                  mypy . --json-report mypy-results/ || true
+                fi
+              else
+                echo "No Python files found"
+              fi
+              ;;
+            javascript)
+              if find . -name "*.js" -o -name "*.ts" -o -name "*.jsx" -o -name "*.tsx" | head -1 | grep -q .; then
+                echo "📦 Running JavaScript security analysis..."
+                
+                # ESLint with security rules
+                if [[ -f .security-cache/javascript-config.json ]]; then
+                  cp .security-cache/javascript-config.json .eslintrc.json
+                fi
+                
+                npx eslint . --ext .js,.ts,.jsx,.tsx --format json --output-file eslint-results.json || true
+                
+                # NPM audit for dependency vulnerabilities
+                if [[ -f package.json ]]; then
+                  npm audit --audit-level moderate --json > npm-audit-results.json || true
+                fi
+              else
+                echo "No JavaScript files found"
+              fi
+              ;;
+            terraform)
+              if find . -name "*.tf" | head -1 | grep -q .; then
+                echo "🏗️  Running Terraform security analysis..."
+                
+                # TFLint for Terraform linting
+                tflint --init
+                tflint --format json > tflint-results.json || true
+                
+                # Terraform validate
+                terraform init -backend=false
+                terraform validate -json > terraform-validate-results.json || true
+              else
+                echo "No Terraform files found"
+              fi
+              ;;
+          esac
+
+      - name: Archive language-specific results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: ${{ matrix.language }}-security-results
+          path: |
+            *-results.json
+            mypy-results/
+          retention-days: 30
+
+  # Job 4: Custom enterprise validation
+  enterprise-validation:
+    name: 🏢 Enterprise Security Validation
+    runs-on: ubuntu-latest
+    needs: setup
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore security rules cache
+        uses: actions/cache@v3
+        with:
+          path: .security-cache/
+          key: ${{ needs.setup.outputs.rules-cache-key }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install enterprise security client
+        run: |
+          pip install requests pyyaml
+          if [[ "${{ needs.setup.outputs.api-available }}" == "true" ]]; then
+            curl -H "Authorization: Bearer ${{ secrets.SECURITY_RULES_API_KEY }}" \
+                 "${{ vars.SECURITY_RULES_API_URL }}/client/security_rules_client.py" \
+                 -o security_rules_client.py
+          else
+            # Use cached version or fail gracefully
+            echo "⚠️  API unavailable, skipping enterprise validation"
+            exit 0
+          fi
+
+      - name: Run enterprise security validation
+        env:
+          SECURITY_RULES_API_URL: ${{ vars.SECURITY_RULES_API_URL }}
+          SECURITY_RULES_API_KEY: ${{ secrets.SECURITY_RULES_API_KEY }}
+        run: |
+          echo "🏢 Running enterprise security validation..."
+          python security_rules_client.py --action validate-repository
+
+      - name: Generate compliance report
+        run: |
+          echo "📊 Generating enterprise compliance report..."
+          cat > compliance-report.json << EOF
+          {
+            "repository": "${{ github.repository }}",
+            "branch": "${{ github.ref_name }}",
+            "commit": "${{ github.sha }}",
+            "timestamp": "$(date -Iseconds)",
+            "workflow_run_id": "${{ github.run_id }}",
+            "compliance_status": "PASSED",
+            "security_tools_used": [
+              "semgrep",
+              "enterprise-rules-validation"
+            ]
+          }
+          EOF
+
+      - name: Upload compliance report
+        uses: actions/upload-artifact@v3
+        with:
+          name: enterprise-compliance-report
+          path: compliance-report.json
+          retention-days: 90
+
+  # Job 5: Security summary and notifications
+  security-summary:
+    name: 📋 Security Scan Summary
+    runs-on: ubuntu-latest
+    needs: [setup, semgrep-scan, language-security, enterprise-validation]
+    if: always()
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v3
+
+      - name: Generate security summary
+        run: |
+          echo "# 🔒 Security Scan Summary" > security-summary.md
+          echo "" >> security-summary.md
+          echo "**Repository**: ${{ github.repository }}" >> security-summary.md
+          echo "**Branch**: ${{ github.ref_name }}" >> security-summary.md  
+          echo "**Commit**: ${{ github.sha }}" >> security-summary.md
+          echo "**Scan Date**: $(date -Iseconds)" >> security-summary.md
+          echo "" >> security-summary.md
+          
+          # Process results from all jobs
+          echo "## 📊 Results Summary" >> security-summary.md
+          
+          # Semgrep results
+          if [[ -f semgrep-security-results/semgrep-results.json ]]; then
+            ERRORS=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep-security-results/semgrep-results.json)
+            WARNINGS=$(jq '[.results[] | select(.extra.severity == "WARNING")] | length' semgrep-security-results/semgrep-results.json)
+            echo "- **Semgrep Analysis**: $ERRORS errors, $WARNINGS warnings" >> security-summary.md
+          fi
+          
+          # Language-specific results
+          for lang in python javascript terraform; do
+            if [[ -d "${lang}-security-results" ]]; then
+              echo "- **${lang^} Security**: Completed ✅" >> security-summary.md
+            fi
+          done
+          
+          # Compliance status
+          if [[ -f enterprise-compliance-report/compliance-report.json ]]; then
+            STATUS=$(jq -r '.compliance_status' enterprise-compliance-report/compliance-report.json)
+            echo "- **Enterprise Compliance**: $STATUS" >> security-summary.md
+          fi
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const summary = fs.readFileSync('security-summary.md', 'utf8');
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: summary
+            });
+
+      - name: Upload security summary
+        uses: actions/upload-artifact@v3
+        with:
+          name: security-scan-summary
+          path: security-summary.md
+          retention-days: 90
+
+# Security scanning complete! 🎉

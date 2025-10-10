@@ -1,6 +1,202 @@
 rules:
-  - id: no-hardcoded-secrets
+  # Python Security Rules
+  - id: python-hardcoded-password
+    languages: [python]
     patterns:
-      - pattern: 'password = "...*"'
-    message: "Hard-coded secrets are not allowed."
+      - pattern: 'password = "..."'
+      - pattern: 'PASSWORD = "..."'
+      - pattern: 'pwd = "..."'
+    message: "Hard-coded passwords are not allowed. Use environment variables instead."
     severity: ERROR
+
+  - id: python-hardcoded-api-key
+    languages: [python]
+    patterns:
+      - pattern: 'api_key = "..."'
+      - pattern: 'API_KEY = "..."'
+      - pattern: 'token = "..."'
+      - pattern: 'TOKEN = "..."'
+    message: "Hard-coded API keys/tokens are not allowed. Use environment variables."
+    severity: ERROR
+
+  - id: python-sql-injection
+    languages: [python]
+    patterns:
+      - pattern: 'cursor.execute(f"... {$VAR} ...")'
+      - pattern: 'cursor.execute("..." + $VAR + "...")'
+      - pattern: 'cursor.execute("..." % $VAR)'
+    message: "Potential SQL injection vulnerability. Use parameterized queries."
+    severity: ERROR
+
+  - id: python-eval-usage
+    languages: [python]
+    patterns:
+      - pattern: 'eval($X)'
+      - pattern: 'exec($X)'
+      - pattern: 'compile($X, ...)'
+    message: "Use of eval/exec/compile is dangerous and should be avoided."
+    severity: ERROR
+
+  - id: python-print-usage
+    languages: [python]
+    patterns:
+      - pattern: 'print(...)'
+    message: "Use logging module instead of print() statements."
+    severity: WARNING
+
+  - id: python-weak-crypto
+    languages: [python]
+    patterns:
+      - pattern: 'import md5'
+      - pattern: 'import sha'
+      - pattern: 'hashlib.md5(...)'
+      - pattern: 'hashlib.sha1(...)'
+    message: "Weak cryptographic hash functions. Use SHA-256 or better."
+    severity: ERROR
+
+  - id: python-subprocess-shell
+    languages: [python]
+    patterns:
+      - pattern: 'subprocess.call(..., shell=True)'
+      - pattern: 'subprocess.run(..., shell=True)'
+      - pattern: 'os.system($X)'
+    message: "Avoid shell=True in subprocess calls. Potential command injection."
+    severity: ERROR
+
+  # JavaScript Security Rules
+  - id: javascript-eval-usage
+    languages: [javascript, typescript]
+    patterns:
+      - pattern: 'eval($X)'
+      - pattern: 'new Function($X)'
+      - pattern: 'setTimeout($X, ...)'
+      - pattern: 'setInterval($X, ...)'
+    message: "Use of eval() or Function constructor is dangerous."
+    severity: ERROR
+
+  - id: javascript-innerhtml
+    languages: [javascript, typescript]
+    patterns:
+      - pattern: '$EL.innerHTML = $X'
+      - pattern: '$EL.outerHTML = $X'
+    message: "Setting innerHTML can lead to XSS. Use textContent or proper sanitization."
+    severity: WARNING
+
+  - id: javascript-hardcoded-secrets
+    languages: [javascript, typescript]
+    patterns:
+      - pattern: 'const password = "..."'
+      - pattern: 'const apiKey = "..."'
+      - pattern: 'const token = "..."'
+      - pattern: 'var password = "..."'
+      - pattern: 'let password = "..."'
+    message: "Hard-coded secrets detected. Use environment variables."
+    severity: ERROR
+
+  - id: javascript-console-log
+    languages: [javascript, typescript]
+    patterns:
+      - pattern: 'console.log(...)'
+      - pattern: 'console.error(...)'
+      - pattern: 'console.warn(...)'
+    message: "Remove console statements in production code."
+    severity: WARNING
+
+  - id: javascript-cors-wildcard
+    languages: [javascript, typescript]
+    patterns:
+      - pattern: 'Access-Control-Allow-Origin: "*"'
+      - pattern: '"Access-Control-Allow-Origin": "*"'
+    message: "Avoid using wildcard (*) in CORS headers in production."
+    severity: WARNING
+
+  # General Rules (All Languages)
+  - id: hardcoded-ip-address
+    languages: [python, javascript, typescript, java, go, csharp]
+    patterns:
+      - pattern-regex: '\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b'
+    message: "Hard-coded IP address detected. Use configuration instead."
+    severity: WARNING
+
+  - id: todo-fixme-comments
+    languages: [python, javascript, typescript, java, go, csharp]
+    patterns:
+      - pattern-regex: '(?i)(TODO|FIXME|HACK|XXX).*'
+    message: "TODO/FIXME comments should be resolved before production."
+    severity: INFO
+
+  # Terraform Security Rules
+  - id: terraform-s3-public-access
+    languages: [hcl]
+    patterns:
+      - pattern: |
+          resource "aws_s3_bucket_acl" $NAME {
+            acl = "public-read"
+          }
+      - pattern: |
+          resource "aws_s3_bucket_acl" $NAME {
+            acl = "public-read-write"
+          }
+    message: "S3 bucket should not have public access."
+    severity: ERROR
+
+  - id: terraform-security-group-ssh
+    languages: [hcl]
+    patterns:
+      - pattern: |
+          ingress {
+            from_port = 22
+            cidr_blocks = ["0.0.0.0/0"]
+          }
+    message: "SSH access should not be open to the world (0.0.0.0/0)."
+    severity: ERROR
+
+  - id: terraform-missing-tags
+    languages: [hcl]
+    patterns:
+      - pattern: |
+          resource $TYPE $NAME {
+            ...
+          }
+    pattern-not: |
+      resource $TYPE $NAME {
+        tags = {
+          ...
+        }
+        ...
+      }
+    message: "All resources should have tags for proper governance."
+    severity: WARNING
+
+  # Java Security Rules
+  - id: java-hardcoded-password
+    languages: [java]
+    patterns:
+      - pattern: 'String password = "...";'
+      - pattern: 'final String PASSWORD = "...";'
+    message: "Hard-coded passwords are not allowed."
+    severity: ERROR
+
+  - id: java-sql-injection
+    languages: [java]
+    patterns:
+      - pattern: 'Statement.executeQuery("..." + $VAR + "...")'
+      - pattern: 'PreparedStatement.executeQuery("..." + $VAR + "...")'
+    message: "Potential SQL injection. Use parameterized queries."
+    severity: ERROR
+
+  # Docker Security Rules  
+  - id: dockerfile-root-user
+    languages: [dockerfile]
+    patterns:
+      - pattern: 'USER root'
+      - pattern: 'USER 0'
+    message: "Don't run containers as root user."
+    severity: WARNING
+
+  - id: dockerfile-add-instead-copy
+    languages: [dockerfile]
+    patterns:
+      - pattern: 'ADD $SRC $DEST'
+    message: "Use COPY instead of ADD for local files."
+    severity: WARNING
