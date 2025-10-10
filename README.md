@@ -2,6 +2,9 @@
 
 **The centralized master source of security standards, rules, and configurations for all enterprise applications**
 
+> 📍 **Repository URL**: `https://github.com/cmnorotsky/copilot-rules-demo.git`  
+> 🚀 **Quick Start**: `git clone https://github.com/cmnorotsky/copilot-rules-demo.git && cd copilot-rules-demo && .\run-demo.ps1`
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![API Server](https://img.shields.io/badge/API-REST-green.svg)](http://localhost:5000/health)
@@ -35,15 +38,15 @@ This repository serves as the **enterprise security hub** that other application
 
 **Windows PowerShell:**
 ```powershell
-git clone https://github.com/your-org/security-rules.git
-cd security-rules
+git clone https://github.com/cmnorotsky/copilot-rules-demo.git
+cd copilot-rules-demo
 .\run-demo.ps1  # Installs everything and starts demo
 ```
 
 **Linux/Mac:**
 ```bash
-git clone https://github.com/your-org/security-rules.git
-cd security-rules
+git clone https://github.com/cmnorotsky/copilot-rules-demo.git
+cd copilot-rules-demo
 chmod +x install.sh && ./install.sh
 python demo.py
 ```
@@ -82,7 +85,7 @@ curl -X POST "https://security-api.company.com/api/v1/validate" \
 #### Method 3: Git Submodule Integration
 ```bash
 # Add as submodule (great for monorepos)
-git submodule add https://github.com/your-org/security-rules.git .security-rules
+git submodule add https://github.com/cmnorotsky/copilot-rules-demo.git .security-rules
 
 # Use directly in your build process
 python .security-rules/api/security_rules_api.py --action copilot --language python
