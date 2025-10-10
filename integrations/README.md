@@ -29,7 +29,7 @@ jobs:
       - name: Install Security Rules Client
         run: |
           curl -o security_rules_client.py \
-            https://raw.githubusercontent.com/your-org/security-rules/main/client/security_rules_client.py
+            https://raw.githubusercontent.com/cmnorotsky/copilot-rules-demo/main/client/security_rules_client.py
           pip install requests pyyaml
       
       - name: Fetch and Run Security Rules

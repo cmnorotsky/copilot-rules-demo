@@ -144,7 +144,7 @@ validation = client.validate_code(code, 'python')
 ### Method 3: Git Submodule
 ```bash
 # Add as submodule to your project
-git submodule add https://github.com/your-org/security-rules.git security
+git submodule add https://github.com/cmnorotsky/copilot-rules-demo.git security
 
 # Use directly
 python security/api/security_rules_api.py --action copilot --language python

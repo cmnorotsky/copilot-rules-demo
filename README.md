@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![API Server](https://img.shields.io/badge/API-REST-green.svg)](http://localhost:5000/health)
-[![Security](https://img.shields.io/badge/Security-Enterprise%20Grade-red.svg)](https://github.com/your-org/security-rules)
+[![Security](https://img.shields.io/badge/Security-Enterprise%20Grade-red.svg)](https://github.com/cmnorotsky/copilot-rules-demo)
 
 > **🎯 Mission**: Provide a single source of truth for security standards that scales across hundreds of applications while enabling automated integration with development workflows.
 
@@ -459,7 +459,7 @@ python security_client.py --action validate-file --file-path src/app.py  # Scan 
 
 ```bash
 # Step 1: Add as git submodule
-git submodule add https://github.com/your-org/security-rules.git .security-rules
+git submodule add https://github.com/cmnorotsky/copilot-rules-demo.git .security-rules
 git submodule update --init --recursive
 
 # Step 2: Use directly in your build process
@@ -479,14 +479,14 @@ git commit -am "Update security rules to latest version"
 
 ```bash
 # Step 1: Download rule files directly
-curl https://raw.githubusercontent.com/your-org/security-rules/main/semgrep/rules.yaml -o semgrep-rules.yaml
+curl https://raw.githubusercontent.com/cmnorotsky/copilot-rules-demo/main/semgrep/rules.yaml -o semgrep-rules.yaml
 
 # Step 2: Use with your tools
 semgrep --config semgrep-rules.yaml .
 pylint --load-plugins=pylint.extensions.security src/
 
 # Step 3: Update manually when needed
-curl https://raw.githubusercontent.com/your-org/security-rules/main/semgrep/rules.yaml -o semgrep-rules.yaml
+curl https://raw.githubusercontent.com/cmnorotsky/copilot-rules-demo/main/semgrep/rules.yaml -o semgrep-rules.yaml
 ```
 
 ## 🎯 Best Practices & Templates
@@ -638,13 +638,13 @@ EOF
 #### Option A: Automated Setup
 ```bash
 # Windows PowerShell
-git clone https://github.com/your-org/security-rules.git
-cd security-rules
+git clone https://github.com/cmnorotsky/copilot-rules-demo.git
+cd copilot-rules-demo
 .\run-demo.ps1  # Installs everything and starts interactive demo
 
 # Linux/macOS
-git clone https://github.com/your-org/security-rules.git
-cd security-rules
+git clone https://github.com/cmnorotsky/copilot-rules-demo.git
+cd copilot-rules-demo
 chmod +x install.sh && ./install.sh
 python demo.py
 ```
@@ -657,8 +657,8 @@ git --version     # Requires Git 2.0+
 curl --version    # Requires curl for API calls
 
 # 2. Clone and setup
-git clone https://github.com/your-org/security-rules.git
-cd security-rules
+git clone https://github.com/cmnorotsky/copilot-rules-demo.git
+cd copilot-rules-demo
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 

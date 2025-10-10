@@ -130,7 +130,7 @@ jobs:
       
       - name: Download Security Rules Client
         run: |
-          curl -o security_rules_client.py https://raw.githubusercontent.com/your-org/security-rules/main/client/security_rules_client.py
+          curl -o security_rules_client.py https://raw.githubusercontent.com/cmnorotsky/copilot-rules-demo/main/client/security_rules_client.py
       
       - name: Run Security Validation
         env:
